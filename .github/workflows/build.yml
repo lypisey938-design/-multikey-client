@@ -1,4 +1,4 @@
-name: Build MultiKey Client JAR
+name: Build MultiKeyClient JAR
 
 on:
   push:
@@ -12,11 +12,16 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Unzip source code
+      - name: Prepare clean project directory
         run: |
-          for f in *.zip; do
-            unzip -o "$f"
-          done
+          rm -rf _build_src
+          mkdir -p _build_src
+          if [ -f multikey-client-1.21.11-fixed.zip ]; then
+            unzip -o multikey-client-1.21.11-fixed.zip -d _build_src
+          else
+            ZIP_FILE=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+            unzip -o "$ZIP_FILE" -d _build_src
+          fi
 
       - name: Set up JDK 21
         uses: actions/setup-java@v4
@@ -29,16 +34,25 @@ jobs:
         with:
           gradle-version: '9.2.1'
 
-      - name: Compile and remap mod JAR
-        working-directory: multikey-client
-        run: gradle build --no-daemon
+      - name: Clean and Build Mod JAR
+        working-directory: _build_src/multikey-client
+        run: |
+          gradle wrapper --gradle-version 9.2.1
+          chmod +x gradlew
+          ./gradlew clean build --no-daemon
 
-      - name: Upload compiled JAR
+      - name: Package MultiKeyClient.jar
+        working-directory: _build_src/multikey-client
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/out-jar"
+          JAR_FILE=$(find build/libs -maxdepth 1 -name '*.jar' ! -name '*-sources.jar' ! -name '*-dev.jar' | head -n 1)
+          cp "$JAR_FILE" "$GITHUB_WORKSPACE/out-jar/MultiKeyClient.jar"
+          ls -lh "$GITHUB_WORKSPACE/out-jar/MultiKeyClient.jar"
+
+      - name: Upload MultiKeyClient.jar Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: multikey-client-1.21.11-jar
-          path: |
-            multikey-client/build/libs/multikey-client-*.jar
-            !multikey-client/build/libs/*-sources.jar
-            !multikey-client/build/libs/*-dev.jar
-            
+          name: MultiKeyClient-1.21.11
+          path: out-jar/MultiKeyClient.jar
+          if-no-files-found: error
+          
